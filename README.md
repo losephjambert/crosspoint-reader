@@ -1,4 +1,8 @@
-# CrossPoint Reader
+# CrossPoint Reader + Writer Deck
+
+This branch adds a dual-mode Writer Deck to CrossPoint Reader for the Xteink X4. Reader and Writer live in one firmware;
+choose **Writer** on the home screen to edit Markdown from a Bluetooth keyboard, then return to the normal Reader UI.
+See the [Writer Deck guide](./docs/writer-deck.md) before building or flashing this custom firmware.
 
 [![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)
 
@@ -15,6 +19,9 @@ CrossPoint is open-source e-reader firmware - community-built, fully hackable, f
 - **Reader engine**: EPUB 2/3 rendering with embedded-style option, image handling, hyphenation, kerning, chapter navigation, footnotes, bookmarks, dictionary lookups ([StarDict](docs/dictionary.md)), go-to-percent, auto page turn, orientation control, focus reading, KOReader progress sync and more. 
 
 - **Various formats**: native handling for `.epub`, `.xtc/.xtch`, `.txt`, and `.bmp`.
+
+- **Writer Deck (this branch)**: use dedicated Drafts and Keyboard tabs, pair a BLE keyboard, create, rename, and edit
+  Markdown drafts on microSD, navigate with standard editing keys, and rely on bounded autosave plus atomic crash recovery.
 
 - **Screenshots.**
 
@@ -131,6 +138,7 @@ Conversion runs the firmware repo's `lib/EpdFont/scripts/fontconvert_sdcard.py` 
 
 ## Documentation
 
+- [Writer Deck: use, build, backup, and safe install](./docs/writer-deck.md)
 - [User Guide](./USER_GUIDE.md)
 - [Web server usage](./docs/webserver.md)
 - [Web server endpoints](./docs/webserver-endpoints.md)

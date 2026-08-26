@@ -2,6 +2,8 @@
 
 #include <FontCacheManager.h>
 #include <HalPowerManager.h>
+#include <I18n.h>
+#include <Memory.h>
 
 #include <algorithm>
 
@@ -18,6 +20,9 @@
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
 #include "util/FullScreenMessageActivity.h"
+#include "writer/WriterEditorActivity.h"
+#include "writer/WriterKeyboardActivity.h"
+#include "writer/WriterLibraryActivity.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -208,6 +213,36 @@ void ActivityManager::goToBrowser() {
   }
 }
 
+void ActivityManager::goToWriterLibrary() {
+  auto activity = makeUniqueNoThrow<WriterLibraryActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: WriterLibraryActivity");
+    goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
+void ActivityManager::goToWriterKeyboard() {
+  auto activity = makeUniqueNoThrow<WriterKeyboardActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: WriterKeyboardActivity");
+    goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
+void ActivityManager::goToWriterEditor(std::string path) {
+  auto activity = makeUniqueNoThrow<WriterEditorActivity>(renderer, mappedInput, std::move(path));
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: WriterEditorActivity");
+    goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
 void ActivityManager::goToReader(std::string path, const bool allowFastInitialRefresh) {
   replaceActivity(std::make_unique<ReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh));
 }
@@ -232,6 +267,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem) {
       initialMenuItem = HomeMenuItem::RECENTS;
     } else if (activityName == "OpdsBookBrowser") {
       initialMenuItem = HomeMenuItem::OPDS_BROWSER;
+    } else if (activityName == "WriterLibrary" || activityName == "WriterKeyboard" || activityName == "WriterEditor") {
+      initialMenuItem = HomeMenuItem::WRITER;
     } else if (activityName == "CrossPointWebServer") {
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
     } else if (activityName == "Settings") {
