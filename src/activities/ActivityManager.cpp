@@ -20,9 +20,15 @@
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsActivity.h"
 #include "util/FullScreenMessageActivity.h"
+#include "writer/GitHubDeviceAuthActivity.h"
+#include "writer/WriterBackupActivity.h"
+#include "writer/WriterBackupCoordinator.h"
+#include "writer/WriterBackupSettingsActivity.h"
+#include "writer/WriterBackupStore.h"
 #include "writer/WriterEditorActivity.h"
 #include "writer/WriterKeyboardActivity.h"
 #include "writer/WriterLibraryActivity.h"
+#include "writer/WriterMode.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -73,6 +79,21 @@ void ActivityManager::loop() {
   if (currentActivity) {
     if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
       if (currentActivity->handleHomeGesture()) {
+        return;
+      }
+      const bool pausedBackup = std::any_of(stackActivities.begin(), stackActivities.end(),
+                                            [](const auto& activity) { return activity->name == "WriterBackup"; });
+      if (pausedBackup) {
+        WriterBackupStore::clearOperation();
+        goHome();
+        return;
+      }
+      if (Activity* writerActivity = writerSessionActivity()) {
+        if (!writerActivity->prepareForSessionClose()) {
+          requestUpdate();
+          return;
+        }
+        WriterMode::exitToReader();
         return;
       }
       goHome();
@@ -243,6 +264,18 @@ void ActivityManager::goToWriterEditor(std::string path) {
   replaceActivity(std::move(activity));
 }
 
+void ActivityManager::goToWriterBackupSettings() {
+  pushActivity(std::make_unique<WriterBackupSettingsActivity>(renderer, mappedInput));
+}
+
+void ActivityManager::goToGitHubDeviceAuth() {
+  pushActivity(std::make_unique<GitHubDeviceAuthActivity>(renderer, mappedInput));
+}
+
+void ActivityManager::goToWriterBackupOperation() {
+  replaceActivity(std::make_unique<WriterBackupActivity>(renderer, mappedInput));
+}
+
 void ActivityManager::goToReader(std::string path, const bool allowFastInitialRefresh) {
   replaceActivity(std::make_unique<ReaderActivity>(renderer, mappedInput, std::move(path), allowFastInitialRefresh));
 }
@@ -299,6 +332,55 @@ void ActivityManager::popActivity() {
 }
 
 bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
+
+Activity* ActivityManager::writerSessionActivity() const {
+  const auto isWriter = [](const Activity* activity) {
+    return activity && (activity->name == "WriterLibrary" || activity->name == "WriterKeyboard" ||
+                        activity->name == "WriterEditor");
+  };
+  if (isWriter(currentActivity.get())) return currentActivity.get();
+  const auto found = std::find_if(stackActivities.rbegin(), stackActivities.rend(),
+                                  [&isWriter](const auto& activity) { return isWriter(activity.get()); });
+  return found == stackActivities.rend() ? nullptr : found->get();
+}
+
+bool ActivityManager::isWriterActivity() const { return writerSessionActivity() != nullptr; }
+
+bool ActivityManager::interceptWriterSleep(const bool fromTimeout) {
+  if (currentActivity && currentActivity->handleSleepRequest(fromTimeout)) return true;
+  const bool pausedBackup = std::any_of(stackActivities.begin(), stackActivities.end(),
+                                        [](const auto& activity) { return activity->name == "WriterBackup"; });
+  if (pausedBackup) {
+    WriterBackup::Operation operation;
+    if (WriterBackupStore::loadOperation(operation) == WriterBackupStore::LoadResult::Ok &&
+        operation.type == WriterBackup::OperationType::Backup) {
+      WriterBackupStore::recordResult(WriterBackup::Result::Cancelled, true);
+      WriterBackupStore::clearOperation();
+    }
+    // A paused restore keeps its journal; a paused backup is now pending-only.
+    // Either way the generic deep-sleep teardown can proceed immediately.
+    return false;
+  }
+  Activity* writerActivity = writerSessionActivity();
+  if (!writerActivity) return false;
+  if (!writerActivity->prepareForSessionClose()) {
+    requestUpdate();
+    return true;
+  }
+  const auto staged = WriterBackupCoordinator::stageBackup(
+      WriterBackup::PostAction::Sleep,
+      fromTimeout ? WriterBackup::CloseReason::AutomaticSleep : WriterBackup::CloseReason::ManualSleep);
+  if (staged == WriterBackupCoordinator::StageResult::Staged) {
+    LOG_INF("ACT", "Writer sleep staged cloud backup; restarting");
+    delay(50);
+    ESP.restart();
+    return true;
+  }
+  if (staged == WriterBackupCoordinator::StageResult::StorageError) {
+    LOG_ERR("ACT", "Could not journal cloud backup; continuing with local-only sleep");
+  }
+  return false;
+}
 
 bool ActivityManager::isReaderActivity() const {
   return std::any_of(stackActivities.begin(), stackActivities.end(),

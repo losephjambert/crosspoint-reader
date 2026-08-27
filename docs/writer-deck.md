@@ -21,6 +21,8 @@ settings and SD-card state.
 - Autosaves after a short idle period, no more often than every 7 seconds while typing, and at least every 30 seconds.
 - Writes through a temporary file and backup before replacing the current document. On the next open, an interrupted save
   is recovered from the complete-sized temporary file or backup.
+- Optionally backs up the latest Writer snapshot to a dedicated private GitHub repository when a changed Writer session
+  closes.
 - Keeps BLE disabled until Writer needs it. After BLE has started, leaving Writer restarts the X4 to return all BLE memory
   to Reader mode. This is expected and does not affect the draft on microSD.
 
@@ -61,6 +63,108 @@ To rename a draft on the button-only X4, highlight it in **Drafts**, hold the bu
 edit the prefilled name, and choose OK. Do not enter a path; Writer keeps every draft in `/Writer` and supplies `.md`
 automatically. Empty names, duplicate names, FAT-reserved names, and unsafe filename characters are rejected without
 changing the original file.
+
+## Cloud Backup
+
+Cloud Backup protects Writer drafts when both the X4 and its microSD card are lost or destroyed. It is deliberately a
+one-way backup, not bidirectional sync:
+
+- The X4 is the normal source of truth.
+- A changed Writer session publishes one Git commit to branch `xteink-writer-backup` in a private repository.
+- A network failure never prevents a local save or sleep. The Drafts screen shows that backup is still pending.
+- Files edited through GitHub are not merged back into the X4.
+- Restore is an explicit disaster-recovery action and never overwrites a non-empty `/Writer` directory.
+
+A Writer session starts when Writer opens and ends when you leave Writer for Reader/Home or put the device to sleep.
+Moving between **Drafts**, **Keyboard**, pairing, and the editor remains one session. An unchanged session does not turn on
+Wi-Fi or create a commit.
+
+### Set up Cloud Backup
+
+Cloud Backup requires firmware built with a GitHub App client ID and installation URL. Official builds may provide the
+project App. A self-built firmware without those public identifiers keeps Writer fully local and explains that setup is
+unavailable.
+
+Before setup, create a dedicated, initialized private GitHub repository—for example, create a private repository with a
+README. Then:
+
+1. Open **Writer > Drafts > Cloud backup**, or **Settings > System > Cloud backup**.
+2. Choose **Install GitHub App**, scan the QR code, and grant the App access to only that dedicated repository.
+3. Choose **Connect GitHub**, review the on-device privacy warning, connect to Wi-Fi, scan GitHub's device-flow QR code,
+   and enter the code shown on the X4.
+4. Select the private repository. The X4 immediately stages the initial backup.
+
+Only private, non-archived repositories with write access are offered. The App needs only **Contents: read/write** and
+GitHub's mandatory **Metadata: read** permission. It does not need webhooks, repository administration, or a client secret
+on the device.
+
+If the selected repository already contains an Xteink Writer backup, the initial empty-device upload stops with **Cloud
+copy changed**. Return to Cloud Backup settings and choose **Restore cloud backup**. This refusal is intentional: a fresh
+or damaged card is never interpreted as permission to erase the cloud copy.
+
+### Normal backup and conflicts
+
+After a changed session closes, the X4 reboots into a clean-memory backup activity, tries the last saved Wi-Fi network,
+refreshes its short-lived GitHub access token, and publishes the snapshot. Back means **Continue · back up later**. An
+automatic close never opens a Wi-Fi picker; after its connection deadline it records **No Wi-Fi · backup pending** and
+continues home or to sleep.
+
+The managed branch is updated with `force=false`. If another device or GitHub changed the managed `Writer/` snapshot, the
+X4 stops instead of overwriting it. **Use this X4 as source** appears only for that conflict, requires two confirmations,
+and creates a normal descendant commit. The displaced cloud snapshot remains in Git history.
+
+### Restore after device or card loss
+
+On a replacement X4 with a fresh writable card:
+
+1. Install the same firmware and authorize the GitHub App.
+2. Select the existing backup repository.
+3. Open Cloud Backup settings and choose **Restore cloud backup**.
+4. Confirm that `/Writer` is empty, then leave the device powered until restore completes.
+
+Restore fixes the backup branch to one immutable commit, validates every filename, count, size, Git blob ID, and SHA-256
+hash, checks available card space, and downloads into `/.writer/restore.tmp`. Only after the entire snapshot validates are
+files promoted into `/Writer`. Download and promotion progress is journaled so an interrupted restore can resume; an
+existing different local file is never overwritten. Choosing **Continue · restore later** pauses the journal without
+discarding progress; choosing **Restore cloud backup** again resumes it.
+
+### Privacy, credentials, and disconnect
+
+Draft contents and filenames are not end-to-end encrypted. GitHub, repository members, and the owner of an installed
+GitHub App are part of the trust boundary. Use a repository dedicated to this X4; Contents permission applies to the whole
+repository, not only `Writer/`. Deleted drafts remain recoverable in Git history until that history is rewritten from a
+computer.
+
+The X4 stores only a bounded refresh token in its flash NVS. Eight-hour access tokens stay in RAM for one network
+operation. Tokens are never written to the SD card or repository, but this firmware does not enable flash encryption, so a
+physical attacker with flash-read access may recover the refresh token.
+
+**Disconnect GitHub** makes a best-effort unauthenticated request to GitHub's credential-revocation endpoint, then removes
+the local token and backup metadata whether or not the network succeeds. It does not delete cloud files or uninstall the
+App. To revoke the entire authorization or remove repository access, use GitHub's **Settings > Applications > Authorized
+GitHub Apps** and **Settings > Applications > Installed GitHub Apps** pages.
+
+### Configure a self-owned GitHub App
+
+Forks and local installers can avoid trusting a project-owned App. Register a GitHub App under an account or organization
+you control with these settings:
+
+- Enable **Device Flow** and expiring user-to-server tokens.
+- Set repository permissions to **Contents: Read and write** and **Metadata: Read-only** only.
+- Disable webhooks.
+- Allow installation by the intended users and select **Only select repositories** during installation.
+- Do not generate or distribute an App private key for this firmware.
+
+Create the gitignored `platformio.local.ini` next to `platformio.ini`:
+
+```ini
+[writer_cloud]
+client_id = Iv1.your_public_client_id
+install_url = https://github.com/apps/your-app-slug/installations/new
+```
+
+Rebuild the firmware normally. These two values are public identifiers, not secrets. Never add a client secret, private
+key, user token, or refresh token to `platformio.local.ini`, build flags, source control, or a firmware image.
 
 ## Build and verify
 
@@ -140,4 +244,10 @@ Host unit tests, static analysis, and the full ESP32-C3 firmware build cover the
 and NuPhy BLE keyboard were used to verify pairing, subscription to five HID input reports, typing, autosave, reopening an
 80-byte draft, and the Writer-to-Reader restart path. The editor retained about 30 KB of free heap, and the restart restored
 about 119 KB on the home screen. X4 fast refreshes measured about 505 ms, which is a visible typing-latency limitation of
-the current full-screen e-paper update path. Sudden-power-loss recovery remains untested on hardware.
+the current full-screen e-paper update path.
+
+Cloud Backup's host tests cover strict state/manifests, SHA-256, change and conflict decisions, HTTP origin policy, device
+flow and repository parsers, and resumable-operation serialization. The full X4 firmware build is below the 95% app-slot
+ceiling. Real GitHub authorization, maximum-size upload/restore, power-cut recovery, TLS wrong-host rejection, heap floor,
+battery cost, and replacement-device recovery remain hardware release gates; do not treat an untested cloud commit as a
+verified disaster-recovery backup. Use the [Cloud Backup hardware QA checklist](./writer-cloud-backup-qa.md) for that gate.

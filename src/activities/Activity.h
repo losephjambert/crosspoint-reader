@@ -43,6 +43,12 @@ class Activity {
 
   virtual bool skipLoopDelay() { return false; }
   virtual bool preventAutoSleep() { return false; }
+  // Gives critical background activities a chance to cancel or defer a sleep
+  // request before their object is destroyed. Return true when handled.
+  virtual bool handleSleepRequest(bool fromTimeout) { return false; }
+  // Writer uses this hook to flush an open editor before a sleep close is
+  // journaled. Returning false aborts sleep and leaves the activity visible.
+  virtual bool prepareForSessionClose() { return true; }
   virtual bool isReaderActivity() const { return false; }
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }

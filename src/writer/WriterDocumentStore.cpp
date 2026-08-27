@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "WriterBackupCoordinator.h"
 #include "WriterFilename.h"
 
 namespace {
@@ -87,6 +88,9 @@ bool WriterDocumentStore::createDraft(std::string& path) {
     if (Storage.exists(candidate)) continue;
     if (!writeAtomicBytes(candidate, nullptr, 0)) return false;
     path.assign(candidate);
+    if (!WriterBackupCoordinator::noteLocalMutation()) {
+      LOG_ERR(MODULE, "Draft created, but cloud pending state could not be saved");
+    }
     LOG_INF(MODULE, "Created draft %s", candidate);
     return true;
   }
@@ -140,6 +144,9 @@ WriterDocumentStore::RenameResult WriterDocumentStore::renameDocument(const std:
   }
 
   LOG_INF(MODULE, "Renamed %s to %s", path.c_str(), renamedPath.c_str());
+  if (!WriterBackupCoordinator::noteLocalMutation()) {
+    LOG_ERR(MODULE, "Draft renamed, but cloud pending state could not be saved");
+  }
   return RenameResult::Ok;
 }
 
@@ -172,6 +179,9 @@ bool WriterDocumentStore::saveAtomic(const std::string& path, const WriterBuffer
   if (!buffer.ready()) return false;
   const bool saved = writeAtomicBytes(path.c_str(), buffer.data(), buffer.size());
   if (saved) {
+    if (!WriterBackupCoordinator::noteLocalMutation()) {
+      LOG_ERR(MODULE, "Draft saved, but cloud pending state could not be saved");
+    }
     LOG_INF(MODULE, "Saved %s (%u bytes)", path.c_str(), static_cast<unsigned>(buffer.size()));
   }
   return saved;

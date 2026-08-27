@@ -66,6 +66,8 @@ class ActivityManager {
   // This variable must only be set by the main loop, to avoid race conditions
   std::atomic<bool> requestedUpdate{false};
 
+  Activity* writerSessionActivity() const;
+
  public:
   explicit ActivityManager(GfxRenderer& renderer, MappedInputManager& mappedInput)
       : renderer(renderer), mappedInput(mappedInput), renderingMutex(xSemaphoreCreateMutex()) {
@@ -89,6 +91,9 @@ class ActivityManager {
   void goToWriterLibrary();
   void goToWriterKeyboard();
   void goToWriterEditor(std::string path);
+  void goToWriterBackupSettings();
+  void goToGitHubDeviceAuth();
+  void goToWriterBackupOperation();
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
   void goToSleep(bool fromTimeout = false);
   void goToBoot();
@@ -104,6 +109,10 @@ class ActivityManager {
   void popActivity();
 
   bool preventAutoSleep() const;
+  bool isWriterActivity() const;
+  // Returns true when the sleep request was consumed (save failed or a cloud
+  // operation was staged and the device is restarting).
+  bool interceptWriterSleep(bool fromTimeout);
   bool isReaderActivity() const;
   bool handleForcedRefresh();
   bool skipLoopDelay() const;

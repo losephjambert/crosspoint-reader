@@ -14,6 +14,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "writer/BleKeyboardClient.h"
+#include "writer/WriterBackupStore.h"
 #include "writer/WriterFilename.h"
 #include "writer/WriterMode.h"
 
@@ -65,7 +66,12 @@ void WriterLibraryActivity::activateSelection() {
     return;
   }
 
-  const size_t documentIndex = static_cast<size_t>(listIndex - 1);
+  if (listIndex == 1) {
+    activityManager.goToWriterBackupSettings();
+    return;
+  }
+
+  const size_t documentIndex = static_cast<size_t>(listIndex - 2);
   if (documentIndex < documents.size()) activityManager.goToWriterEditor(documents[documentIndex].path);
 }
 
@@ -81,13 +87,13 @@ void WriterLibraryActivity::switchTab(const int direction) {
 }
 
 bool WriterLibraryActivity::canRenameSelection() const {
-  return tab == Tab::Drafts && storageReady && selectedIndexForTab() >= 2 &&
-         static_cast<size_t>(selectedIndexForTab() - 2) < documents.size();
+  return tab == Tab::Drafts && storageReady && selectedIndexForTab() >= 3 &&
+         static_cast<size_t>(selectedIndexForTab() - 3) < documents.size();
 }
 
 void WriterLibraryActivity::promptRename() {
   if (!canRenameSelection()) return;
-  const size_t documentIndex = static_cast<size_t>(selectedIndexForTab() - 2);
+  const size_t documentIndex = static_cast<size_t>(selectedIndexForTab() - 3);
   const std::string originalPath = documents[documentIndex].path;
   const std::string initialName = WriterFilename::stem(documents[documentIndex].name);
 
@@ -99,8 +105,7 @@ void WriterLibraryActivity::promptRename() {
 
         const auto& keyboardResult = std::get<KeyboardResult>(result.data);
         std::string renamedPath;
-        const auto renameResult =
-            WriterDocumentStore::renameDocument(originalPath, keyboardResult.text, renamedPath);
+        const auto renameResult = WriterDocumentStore::renameDocument(originalPath, keyboardResult.text, renamedPath);
 
         renameStatusPath = originalPath;
         switch (renameResult) {
@@ -110,7 +115,7 @@ void WriterLibraryActivity::promptRename() {
             if (renameResult == WriterDocumentStore::RenameResult::Ok) renameStatusPath = renamedPath;
             for (size_t i = 0; i < documents.size(); ++i) {
               if (documents[i].path == renameStatusPath) {
-                selectedIndexForTab() = static_cast<int>(i) + 2;
+                selectedIndexForTab() = static_cast<int>(i) + 3;
                 break;
               }
             }
@@ -142,7 +147,7 @@ void WriterLibraryActivity::promptRename() {
 int WriterLibraryActivity::itemCount() const {
   if (!storageReady) return 0;
   if (tab == Tab::Keyboard) return 1;
-  return 1 + static_cast<int>(documents.size());
+  return 2 + static_cast<int>(documents.size());
 }
 
 int& WriterLibraryActivity::selectedIndexForTab() { return selectedIndex[static_cast<int>(tab)]; }
@@ -229,7 +234,8 @@ std::string WriterLibraryActivity::itemTitle(const int index) const {
     return tr(STR_WRITER_PAIR_KEYBOARD);
   }
   if (index == 0) return tr(STR_WRITER_NEW_DRAFT);
-  const size_t documentIndex = static_cast<size_t>(index - 1);
+  if (index == 1) return tr(STR_WRITER_CLOUD_BACKUP);
+  const size_t documentIndex = static_cast<size_t>(index - 2);
   if (documentIndex >= documents.size()) return {};
   return WriterFilename::stem(documents[documentIndex].name);
 }
@@ -244,7 +250,28 @@ std::string WriterLibraryActivity::itemSubtitle(const int index) const {
     if (!renameStatus.empty() && renameStatusPath.empty()) return renameStatus;
     return tr(STR_WRITER_NEW_DRAFT_HINT);
   }
-  const size_t documentIndex = static_cast<size_t>(index - 1);
+  if (index == 1) {
+    WriterBackup::State state;
+    const WriterBackup::State* statePtr =
+        WriterBackupStore::loadState(state) == WriterBackupStore::LoadResult::Ok ? &state : nullptr;
+    switch (WriterBackup::displayStatus(statePtr)) {
+      case WriterBackup::DisplayStatus::SetUp:
+        return tr(STR_WRITER_CLOUD_SET_UP);
+      case WriterBackup::DisplayStatus::BackedUp:
+        return tr(STR_WRITER_CLOUD_BACKED_UP);
+      case WriterBackup::DisplayStatus::Pending:
+        return tr(STR_WRITER_CLOUD_PENDING);
+      case WriterBackup::DisplayStatus::NoWifi:
+        return tr(STR_WRITER_CLOUD_NO_WIFI);
+      case WriterBackup::DisplayStatus::Reconnect:
+        return tr(STR_WRITER_CLOUD_RECONNECT);
+      case WriterBackup::DisplayStatus::RemoteChanged:
+        return tr(STR_WRITER_CLOUD_CHANGED);
+      case WriterBackup::DisplayStatus::Error:
+        return tr(STR_WRITER_CLOUD_ERROR);
+    }
+  }
+  const size_t documentIndex = static_cast<size_t>(index - 2);
   if (documentIndex >= documents.size()) return {};
   const auto& document = documents[documentIndex];
   if (!renameStatus.empty() && document.path == renameStatusPath) return renameStatus;
@@ -275,8 +302,8 @@ void WriterLibraryActivity::render(RenderLock&&) {
   } else {
     GUI.drawList(
         renderer, Rect{0, contentTop, width, contentHeight}, itemCount(), selectedIndexForTab() - 1,
-        [this](int index) { return itemTitle(index); }, [this](int index) { return itemSubtitle(index); },
-        nullptr, nullptr, false);
+        [this](int index) { return itemTitle(index); }, [this](int index) { return itemSubtitle(index); }, nullptr,
+        nullptr, false);
   }
 
   const bool onTabBar = selectedIndexForTab() == 0;
