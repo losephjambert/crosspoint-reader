@@ -24,6 +24,7 @@ class WriterEditorActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
+  bool prepareForSessionClose() override { return !dirty || save(); }
   bool handleHomeGesture() override;
 
  private:

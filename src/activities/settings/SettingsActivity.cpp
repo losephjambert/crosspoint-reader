@@ -24,6 +24,7 @@
 #include "TextSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
+#include "activities/writer/WriterBackupSettingsActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -71,6 +72,7 @@ void SettingsActivity::rebuildSettingsLists() {
                             SettingInfo::Action(StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons));
   }
   systemSettings.push_back(SettingInfo::Action(StrId::STR_WIFI_NETWORKS, SettingAction::Network));
+  systemSettings.push_back(SettingInfo::Action(StrId::STR_WRITER_CLOUD_BACKUP, SettingAction::WriterCloudBackup));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser));
   systemSettings.push_back(SettingInfo::Action(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache));
@@ -405,6 +407,9 @@ void SettingsActivity::toggleCurrentSetting() {
                                  // TextSettingsActivity saves on each change; no save needed here.
                                  rebuildSettingsLists();
                                });
+        break;
+      case SettingAction::WriterCloudBackup:
+        startActivityForResult(std::make_unique<WriterBackupSettingsActivity>(renderer, mappedInput), resultHandler);
         break;
       case SettingAction::Language:
         startActivityForResult(std::make_unique<LanguageSelectActivity>(renderer, mappedInput), resultHandler);

@@ -1,6 +1,6 @@
 # Writer GitHub Cloud Backup Plan
 
-- Status: **Proposed for review; no implementation has started**
+- Status: **Implemented and software-verified on `feature/writer-cloud-backup`; hardware acceptance pending**
 - Target: Xteink X4 Writer mode
 - Provider: GitHub private repository
 - Last reviewed: 2026-08-25

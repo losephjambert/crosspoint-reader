@@ -25,6 +25,7 @@ enum class SettingAction {
   Language,
   DownloadFonts,
   TextSettings,
+  WriterCloudBackup,
 };
 
 struct SettingInfo {
