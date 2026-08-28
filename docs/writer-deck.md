@@ -23,11 +23,20 @@ settings and SD-card state.
   is recovered from the complete-sized temporary file or backup.
 - Keeps BLE disabled until Writer needs it. After BLE has started, leaving Writer restarts the X4 to return all BLE memory
   to Reader mode. This is expected and does not affect the draft on microSD.
+- Powers down the e-paper controller's analog and clock rails after each Writer refresh while preserving the fast waveform.
 
-Writer prevents automatic sleep while an editor or keyboard-pairing screen is open. On the button-only X4, use the
-button labeled **Drafts** to close and save a draft, then use **Reader mode** from the Drafts screen. Writer restarts the
-X4 after Bluetooth has been used so Reader regains all BLE memory. On touch-capable devices, the Home gesture provides
-the same save-and-return behavior.
+Writer follows the configured automatic-sleep timeout. Button activity and BLE keyboard input reset the inactivity clock,
+so continuous typing keeps the editor awake; an untouched draft can sleep normally. On the button-only X4, use the button
+labeled **Drafts** to close and save a draft, then use **Reader mode** from the Drafts screen. Writer restarts the X4 after
+Bluetooth has been used so Reader regains all BLE memory. On touch-capable devices, the Home gesture provides the same
+save-and-return behavior.
+
+The X4 estimates battery percentage from cell voltage rather than a fuel-gauge chip. The firmware caches that estimate for
+UI rendering, leaves it unchanged while USB power is raising the cell voltage, and updates it no more than once every five
+minutes after the display and foreground work have been quiet for ten seconds. Removing USB power re-seeds the estimate
+from the first settled battery-only sample. During that discharge session, each lower settled sample replaces the displayed
+estimate directly; higher readings are ignored until the next real recharge. Navigation and charging-voltage recovery
+therefore cannot walk the displayed percentage down or up one step per screen.
 
 ## Keyboard controls
 
@@ -140,4 +149,6 @@ Host unit tests, static analysis, and the full ESP32-C3 firmware build cover the
 and NuPhy BLE keyboard were used to verify pairing, subscription to five HID input reports, typing, autosave, reopening an
 80-byte draft, and the Writer-to-Reader restart path. The editor retained about 30 KB of free heap, and the restart restored
 about 119 KB on the home screen. X4 fast refreshes measured about 505 ms, which is a visible typing-latency limitation of
-the current full-screen e-paper update path. Sudden-power-loss recovery remains untested on hardware.
+the current full-screen e-paper update path. Automatic sleep from an untouched draft has been verified on hardware; the
+panel-rail shutdown and resulting awake-idle drain still need a device run. Sudden-power-loss recovery remains untested on
+hardware.

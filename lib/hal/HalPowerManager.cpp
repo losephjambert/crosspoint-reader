@@ -13,6 +13,14 @@
 
 HalPowerManager powerManager;  // Singleton instance
 
+namespace {
+BatteryMonitor& batteryMonitor() {
+  // Construct only after gpio.begin() has selected the runtime X3/X4 profile.
+  static BatteryMonitor battery;
+  return battery;
+}
+}  // namespace
+
 void HalPowerManager::begin() {
   if (BoardConfig::ACTIVE.batteryAdc >= 0) {
     pinMode(BoardConfig::ACTIVE.batteryAdc, INPUT);
@@ -20,6 +28,11 @@ void HalPowerManager::begin() {
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+  lastHighLoadAt = millis();
+  if (BoardConfig::ACTIVE.batteryGauge.gaugeAddr == 0) {
+    _batteryFilter.observePowerSource(gpio.isUsbConnected());
+    sampleBatteryPercentage();
+  }
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {
@@ -36,6 +49,19 @@ void HalPowerManager::setPowerSaving(bool enabled) {
   // Note: We don't use mutex here to avoid too much overhead,
   // it's not very important if we read a slightly stale value for currentLockMode
   const LockMode mode = currentLockMode;
+  const unsigned long now = millis();
+
+  if (BoardConfig::ACTIVE.batteryGauge.gaugeAddr == 0) {
+    const bool externalPower = gpio.isUsbConnected();
+    _batteryFilter.observePowerSource(externalPower);
+    if (mode == None && enabled &&
+        BatteryPercentageFilter::sampleIsSettled(now, lastHighLoadAt, BATTERY_SETTLE_MS) &&
+        BatteryPercentageFilter::sampleIsDue(now, _batteryLastPollMs, _batteryHasPollTimestamp,
+                                             _batteryFilter.needsBatteryReseed(), externalPower,
+                                             BATTERY_SAMPLE_INTERVAL_MS)) {
+      sampleBatteryPercentage();
+    }
+  }
 
   if (mode == None && enabled && !isLowPower) {
     LOG_DBG("PWR", "Going to low-power mode");
@@ -92,7 +118,6 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
 }
 
 uint16_t HalPowerManager::getBatteryPercentage() const {
-  static const BatteryMonitor battery;
   if (BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0) {
     const unsigned long now = millis();
     if (_batteryLastPollMs != 0 && (now - _batteryLastPollMs) < BATTERY_POLL_MS) {
@@ -101,20 +126,35 @@ uint16_t HalPowerManager::getBatteryPercentage() const {
 
     _batteryLastPollMs = now;
     uint16_t percent = 0;
-    if (!battery.readPercentageChecked(percent)) {
+    if (!batteryMonitor().readPercentageChecked(percent)) {
       return _batteryCachedPercent;
     }
     _batteryCachedPercent = percent;
     return _batteryCachedPercent;
   }
 
-  // smooth the battery %.
-  if (_batteryCachedPercent == 0) {
-    _batteryCachedPercent = 10 * battery.readPercentage();
-  } else {
-    _batteryCachedPercent = (_batteryCachedPercent * 9 + battery.readPercentage() * 10) / 10;
+  // ADC voltage is load-sensitive. Rendering must only consume the last stable
+  // sample; otherwise every page turn advances the filter and looks like drain.
+  _batteryFilter.observePowerSource(gpio.isUsbConnected());
+  if (!_batteryFilter.hasSample()) sampleBatteryPercentage();
+  return _batteryCachedPercent;
+}
+
+void HalPowerManager::sampleBatteryPercentage() const {
+  if (BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0) return;
+  const BatteryMonitor::Status status = batteryMonitor().readStatus();
+  if (!status.percentageKnown) {
+    LOG_DBG("PWR", "Battery stable sample unavailable");
+    return;
   }
-  return _batteryCachedPercent / 10;
+  const uint16_t rawPercent = status.percentage;
+  const bool externalPower = gpio.isUsbConnected();
+  _batteryCachedPercent = _batteryFilter.updateStableSample(rawPercent, externalPower);
+  _batteryLastPollMs = millis();
+  _batteryHasPollTimestamp = true;
+  LOG_DBG("PWR", "Battery stable sample: mv=%u raw=%u filtered=%u usb=%u",
+          status.millivoltsKnown ? status.millivolts : 0, rawPercent, _batteryCachedPercent,
+          externalPower ? 1U : 0U);
 }
 
 HalPowerManager::Lock::Lock() {
@@ -138,6 +178,7 @@ HalPowerManager::Lock::~Lock() {
   xSemaphoreTake(powerManager.modeMutex, portMAX_DELAY);
   if (valid) {
     powerManager.currentLockMode = None;
+    powerManager.lastHighLoadAt = millis();
   }
   xSemaphoreGive(powerManager.modeMutex);
 }

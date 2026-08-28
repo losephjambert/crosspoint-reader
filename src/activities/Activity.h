@@ -42,6 +42,9 @@ class Activity {
   virtual void requestUpdateAndWait();
 
   virtual bool skipLoopDelay() { return false; }
+  // Consume asynchronous input that should reset the inactivity clock. Activities
+  // whose input bypasses MappedInputManager (for example, BLE HID) override this.
+  virtual bool consumeUserActivity() { return false; }
   virtual bool preventAutoSleep() { return false; }
   virtual bool isReaderActivity() const { return false; }
   // Returns true when the activity schedules its own forced refresh.

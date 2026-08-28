@@ -8,6 +8,7 @@
 
 #include <cassert>
 
+#include "BatteryPercentageFilter.h"
 #include "HalGPIO.h"
 
 class HalPowerManager;
@@ -17,12 +18,17 @@ class HalPowerManager {
   int normalFreq = 0;  // MHz
   bool isLowPower = false;
 
-  mutable int _batteryCachedPercent = 0;         // Last read battery percentage (0-100)
+  mutable int _batteryCachedPercent = 0;         // Last stable battery percentage (0-100)
   mutable unsigned long _batteryLastPollMs = 0;  // Timestamp of last battery read in milliseconds
+  mutable bool _batteryHasPollTimestamp = false;
+  mutable BatteryPercentageFilter _batteryFilter;
+  unsigned long lastHighLoadAt = 0;
 
   enum LockMode { None, NormalSpeed };
   LockMode currentLockMode = None;
   SemaphoreHandle_t modeMutex = nullptr;  // Protect access to currentLockMode
+
+  void sampleBatteryPercentage() const;
 
  public:
 #if BOARD_HAS_PSRAM
@@ -32,6 +38,8 @@ class HalPowerManager {
 #endif
   static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms
   static constexpr unsigned long BATTERY_POLL_MS = 1500;       // ms
+  static constexpr unsigned long BATTERY_SETTLE_MS = 10000;    // quiet time after display/high-current work
+  static constexpr unsigned long BATTERY_SAMPLE_INTERVAL_MS = 5UL * 60UL * 1000UL;
 
   void begin();
 

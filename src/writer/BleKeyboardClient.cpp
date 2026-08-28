@@ -281,6 +281,7 @@ void BleKeyboardClient::loop() {
 bool BleKeyboardClient::popKey(HidKeyEvent& event) { return keyQueue && xQueueReceive(keyQueue, &event, 0) == pdTRUE; }
 
 bool BleKeyboardClient::enqueueKey(const HidKeyEvent& event) {
+  inputActivity.signal();
   if (keyQueue && xQueueSend(keyQueue, &event, 0) == pdTRUE) return true;
   droppedKeys.fetch_add(1);
   return false;
