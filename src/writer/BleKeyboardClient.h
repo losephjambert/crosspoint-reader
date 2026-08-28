@@ -10,6 +10,7 @@
 
 #include "HidKeymap.h"
 #include "HidReportDecoder.h"
+#include "WriterInputActivity.h"
 #include "WriterKeyboardConfig.h"
 
 class NimBLEAdvertisedDevice;
@@ -41,6 +42,7 @@ class BleKeyboardClient final {
   void loop();
 
   bool popKey(HidKeyEvent& event);
+  bool consumeInputActivity() { return inputActivity.consume(); }
   size_t copyDiscoveredDevices(Device* output, size_t capacity) const;
   uint32_t droppedKeyCount() const { return droppedKeys.load(); }
   State state() const { return currentState.load(); }
@@ -91,6 +93,7 @@ class BleKeyboardClient final {
   QueueHandle_t keyQueue = nullptr;
   StaticQueue_t keyQueueControl{};
   std::array<uint8_t, KEY_QUEUE_LENGTH * sizeof(HidKeyEvent)> keyQueueStorage{};
+  WriterInputActivity inputActivity;
 
   std::array<uint8_t, 6> previousKeys{};
   uint8_t heldUsage = 0;

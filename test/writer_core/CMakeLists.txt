@@ -4,6 +4,7 @@ add_executable(WriterCoreTest
   HidReportDecoderTest.cpp
   WriterKeyboardConfigTest.cpp
   WriterFilenameTest.cpp
+  WriterInputActivityTest.cpp
   ${REPO_ROOT}/src/writer/WriterBuffer.cpp
   ${REPO_ROOT}/src/writer/HidKeymap.cpp
   ${REPO_ROOT}/src/writer/HidReportDecoder.cpp

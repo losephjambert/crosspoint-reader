@@ -67,6 +67,8 @@ void WriterEditorActivity::onExit() {
   Activity::onExit();
 }
 
+bool WriterEditorActivity::consumeUserActivity() { return WRITER_KEYBOARD.consumeInputActivity(); }
+
 void WriterEditorActivity::markChanged() {
   dirty = true;
   saveFailed = false;
@@ -429,7 +431,9 @@ void WriterEditorActivity::render(RenderLock&&) {
   const auto labels =
       mappedInput.mapLabels(tr(STR_WRITER_DRAFTS), canReconnect ? tr(STR_WRITER_RECONNECT) : "", "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  // Writer can remain unchanged for minutes. Keep the fast waveform, but include
+  // the controller power-off phase so the panel draws nothing between updates.
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH, true);
 }
 
 bool WriterEditorActivity::handleHomeGesture() {

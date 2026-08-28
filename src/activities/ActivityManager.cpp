@@ -298,6 +298,10 @@ void ActivityManager::popActivity() {
   pendingAction = PendingAction::Pop;
 }
 
+bool ActivityManager::consumeUserActivity() const {
+  return currentActivity && currentActivity->consumeUserActivity();
+}
+
 bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
 
 bool ActivityManager::isReaderActivity() const {
